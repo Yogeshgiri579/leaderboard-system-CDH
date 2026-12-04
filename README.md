@@ -104,6 +104,8 @@ APIFY_API_TOKEN=your_apify_api_token_here     # (Optional: Leave empty for built
 GEMINI_API_KEY=your_gemini_api_key_here       # (Optional: Leave empty for built-in NLP heuristics)
 ```
 
+For Render, connect the service to this GitHub repository and enable **Auto-Deploy** on the branch you push to. Set `GEMINI_API_KEY`, `APIFY_API_TOKEN`, and a reachable hosted `MONGODB_URI` in the service's **Environment** settings; do not commit `.env`. The server tries Gemini 4 Hydrogen first, then Gemini 3.8 Flash and Gemini 3.6 Flash. It uses local rule-based analysis if no Gemini key is configured or all Gemini attempts fail. Profile syncing requires the Apify token, and persistent leaderboard data requires the hosted MongoDB URI.
+
 ### 3. Run Development Servers
 From the root directory:
 ```bash

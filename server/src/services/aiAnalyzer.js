@@ -1,6 +1,27 @@
 const axios = require('axios');
 const { BATCH_45_MODULES } = require('../config/badgeConfig');
 
+const GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+const GEMINI_RESPONSE_SCHEMA = {
+  type: 'ARRAY',
+  items: {
+    type: 'OBJECT',
+    properties: {
+      index: { type: 'INTEGER' },
+      aiRelevanceScore: { type: 'INTEGER' },
+      aiReasoning: { type: 'STRING' },
+      matchedModuleIds: {
+        type: 'ARRAY',
+        items: {
+          type: 'STRING',
+          enum: BATCH_45_MODULES.map((module) => module.id),
+        },
+      },
+    },
+    required: ['index', 'aiRelevanceScore', 'aiReasoning', 'matchedModuleIds'],
+  },
+};
+
 /**
  * Checks for variations of Vikas Ratnawat in the text
  */
@@ -172,7 +193,7 @@ async function analyzePostWithAI(postText) {
 }
 
 /**
- * Analyze a batch of up to 20 posts in a SINGLE prompt using Gemini Flash or robust NLP fallback
+ * Analyze a batch of up to 20 posts with Gemini Hydrogen or robust NLP fallback
  */
 async function analyzePostsBatchWithAI(rawPosts = []) {
   if (!rawPosts || rawPosts.length === 0) return [];
@@ -205,41 +226,32 @@ async function analyzePostsBatchWithAI(rawPosts = []) {
     };
   });
 
-  // If Gemini API Key is configured, attempt high-speed single batch inference
+  // Eligibility stays deterministic; Gemini only scores post quality and classifies modules.
   if (geminiKey && geminiKey.trim() !== '') {
     const postsForPrompt = preProcessed.map((p) => ({
       index: p.index,
       content: p.postText.substring(0, 500),
     }));
 
-    const prompt = `You are the chief AI auditor for CloudDevOpsHub Batch 45 (Multi-Cloud & DevOps With AI, mentored by Vikas Ratnawat).
-Analyze these ${postsForPrompt.length} LinkedIn posts.
+    const prompt = `You analyze LinkedIn posts for CloudDevOpsHub Batch 45 (Multi-Cloud & DevOps With AI, mentored by Vikas Ratnawat).
+Analyze only the supplied text for each of these ${postsForPrompt.length} posts.
 
 For each post determine:
-1. aiRelevanceScore: number (0 to 100 confidence/quality score)
-2. aiReasoning: string (concise 1-sentence explanation of what DevOps concept was covered)
-3. matchedModuleIds: array of strings from available modules [MOD_01, MOD_02, MOD_03, MOD_04, MOD_05, MOD_06, MOD_07, MOD_08, MOD_09, MOD_10]
-Assign ONLY modules that the post genuinely teaches or demonstrates. DO NOT assign a module just because it appears in a hashtag or syllabus list!
-Do not decide point eligibility; the application applies its own fixed eligibility rules.
+1. aiRelevanceScore: integer from 0 to 100 for the post's technical relevance and substance.
+2. aiReasoning: one concise, evidence-based sentence describing the technical concept actually covered.
+3. matchedModuleIds: an array containing only modules the post genuinely teaches or demonstrates.
+Do not infer content that is not present. Ignore hashtag-only and syllabus-list mentions when assigning modules. Use an empty matchedModuleIds array if no module is clearly demonstrated.
+Do not determine eligibility, verification, or points. The application applies fixed eligibility rules separately.
 (MOD_01:Foundations&AI, MOD_02:Linux+GCP+Shell, MOD_03:AWS, MOD_04:CICD&Git, MOD_05:Docker&K8s, MOD_06:Terraform&Ansible, MOD_07:Python&Boto3, MOD_08:Azure&GenAI, MOD_09:9RealProjects, MOD_10:Career&Referrals)
 
 POSTS DATA:
 ${JSON.stringify(postsForPrompt, null, 2)}
 
-Respond STRICTLY with a valid JSON array of objects:
-[
-  {
-    "index": 0,
-    "aiRelevanceScore": 95,
-    "aiReasoning": "Hands-on Linux filesystem hierarchy troubleshooting.",
-    "matchedModuleIds": ["MOD_02"]
-  }
-]`;
+Return exactly one result per input post, preserve its index, and follow the provided JSON schema.`;
 
-    const modelsToTry = ['gemini-3.8-flash', 'gemini-3.6-flash'];
     let lastFailure = 'Gemini returned no candidate text';
 
-    for (const model of modelsToTry) {
+    for (const model of GEMINI_MODELS) {
       let attempt = 0;
       let retryCount = 0;
       while (attempt < 3) {
@@ -252,7 +264,11 @@ Respond STRICTLY with a valid JSON array of objects:
             `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
             {
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 4096 },
+              generationConfig: {
+                responseMimeType: 'application/json',
+                responseSchema: GEMINI_RESPONSE_SCHEMA,
+                maxOutputTokens: 4096,
+              },
             },
             {
               timeout: 30000,
@@ -276,19 +292,28 @@ Respond STRICTLY with a valid JSON array of objects:
 
           const results = preProcessed.map((prep) => {
             const aiResult = parsedArray.find((r) => r.index === prep.index) || {};
-            const score = aiResult.aiRelevanceScore ?? getLocalRelevanceScore(prep);
+            const score =
+              Number.isFinite(aiResult.aiRelevanceScore) &&
+              aiResult.aiRelevanceScore >= 0 &&
+              aiResult.aiRelevanceScore <= 100
+                ? aiResult.aiRelevanceScore
+                : getLocalRelevanceScore(prep);
 
-            const validAiModules = (aiResult.matchedModuleIds || []).filter((id) =>
-              BATCH_45_MODULES.some((m) => m.id === id)
-            );
+            const validAiModules = Array.isArray(aiResult.matchedModuleIds)
+              ? aiResult.matchedModuleIds.filter((id) => BATCH_45_MODULES.some((m) => m.id === id))
+              : [];
             const finalModules = validAiModules.length > 0 ? validAiModules : prep.matchedModuleIds;
+            const aiReasoning =
+              typeof aiResult.aiReasoning === 'string' && aiResult.aiReasoning.trim()
+                ? aiResult.aiReasoning.trim()
+                : 'Passed the required hashtag, mentor mention, and DevOps topic checks.';
 
             return {
               isRelevant: prep.isRelevant,
               mentionsVikasRatnawat: prep.mentionsVikas,
               aiRelevanceScore: score,
               aiReasoning: prep.isRelevant
-                ? (aiResult.aiReasoning || 'Passed the required hashtag, mentor mention, and DevOps topic checks.')
+                ? aiReasoning
                 : `Rejected: ${prep.eligibilityFailures.join('; ')}.`,
               aiVerdict: prep.isRelevant ? 'VERIFIED' : 'REJECTED',
               detectedKeywords: prep.detected,
