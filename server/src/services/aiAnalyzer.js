@@ -368,34 +368,16 @@ Return a JSON object with a "results" array containing exactly one object per in
       }
     }
 
-    console.warn(
-      `[AI:${analysisId}] Groq unavailable; using local heuristic fallback: posts=${preProcessed.length}, lastFailure=${lastFailure}`
+    console.error(
+      `[AI:${analysisId}] Groq unavailable; aborting analysis without fallback: posts=${preProcessed.length}, lastFailure=${lastFailure}`
     );
-  } else {
-    console.warn(
-      `[AI:${analysisId}] GROQ_API_KEY is missing; using local heuristic fallback for ${preProcessed.length} posts`
-    );
+    throw new Error('AI service are not active, please try after sometime.');
   }
 
-  const ruleBasedResults = preProcessed.map((prep) => {
-    const topicKeywords = prep.detected.filter((keyword) => keyword !== 'CloudDevOpsHub');
-    const aiReasoning = prep.isRelevant
-      ? `Passed required hashtag, mentor mention, and DevOps topic checks: ${topicKeywords.slice(0, 3).join(', ')}.`
-      : `Rejected: ${prep.eligibilityFailures.join('; ')}.`;
-    return {
-      isRelevant: prep.isRelevant,
-      mentionsVikasRatnawat: prep.mentionsVikas,
-      aiRelevanceScore: getLocalRelevanceScore(prep),
-      aiReasoning,
-      aiVerdict: prep.isRelevant ? 'VERIFIED' : 'REJECTED',
-      detectedKeywords: prep.detected,
-      matchedModuleIds: prep.matchedModuleIds,
-      eligibilityFailures: prep.eligibilityFailures,
-    };
-  });
-
-  logAnalysisSummary('Local rule-based', ruleBasedResults, analysisId);
-  return ruleBasedResults;
+  console.error(
+    `[AI:${analysisId}] GROQ_API_KEY is missing; aborting analysis without fallback for ${preProcessed.length} posts`
+  );
+  throw new Error('AI service are not active, please try after sometime.');
 }
 
 module.exports = {
