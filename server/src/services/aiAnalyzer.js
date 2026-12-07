@@ -1,41 +1,9 @@
 const axios = require('axios');
 const { BATCH_45_MODULES } = require('../config/badgeConfig');
 
-const OPENAI_MODELS = process.env.OPENAI_MODEL
-  ? [process.env.OPENAI_MODEL]
-  : ['gpt-4o-mini', 'gpt-4o'];
-
-const OPENAI_RESPONSE_SCHEMA = {
-  name: 'post_analysis_batch',
-  strict: true,
-  schema: {
-    type: 'object',
-    properties: {
-      results: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            index: { type: 'integer' },
-            aiRelevanceScore: { type: 'integer' },
-            aiReasoning: { type: 'string' },
-            matchedModuleIds: {
-              type: 'array',
-              items: {
-                type: 'string',
-                enum: BATCH_45_MODULES.map((module) => module.id),
-              },
-            },
-          },
-          required: ['index', 'aiRelevanceScore', 'aiReasoning', 'matchedModuleIds'],
-          additionalProperties: false,
-        },
-      },
-    },
-    required: ['results'],
-    additionalProperties: false,
-  },
-};
+const GROQ_MODELS = process.env.GROQ_MODEL
+  ? [process.env.GROQ_MODEL]
+  : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 
 /**
  * Checks for variations of Vikas Ratnawat in the text
@@ -200,7 +168,7 @@ function logAnalysisSummary(engine, results, analysisId) {
 }
 
 /**
- * Analyze a single post using OpenAI API if configured or high-fidelity heuristic AI
+ * Analyze a single post using Groq API if configured or high-fidelity heuristic AI
  */
 async function analyzePostWithAI(postText) {
   const [singleResult] = await analyzePostsBatchWithAI([{ postText, likesCount: 0, commentsCount: 0 }]);
@@ -208,13 +176,13 @@ async function analyzePostWithAI(postText) {
 }
 
 /**
- * Analyze a batch of up to 20 posts with OpenAI ChatGPT models or robust NLP fallback
+ * Analyze a batch of up to 20 posts with Groq Llama models or robust NLP fallback
  */
 async function analyzePostsBatchWithAI(rawPosts = []) {
   if (!rawPosts || rawPosts.length === 0) return [];
 
   const analysisId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const groqKey = process.env.GROQ_API_KEY;
   console.log(`[AI:${analysisId}] Analysis started: posts=${rawPosts.length}`);
 
   // Pre-process all posts with strict local heuristics
@@ -241,8 +209,8 @@ async function analyzePostsBatchWithAI(rawPosts = []) {
     };
   });
 
-  // Eligibility stays deterministic; OpenAI only scores post quality and classifies modules.
-  if (openaiKey && openaiKey.trim() !== '') {
+  // Eligibility stays deterministic; Groq only scores post quality and classifies modules.
+  if (groqKey && groqKey.trim() !== '') {
     const postsForPrompt = preProcessed.map((p) => ({
       index: p.index,
       content: p.postText.substring(0, 500),
@@ -257,49 +225,46 @@ For each post determine:
 3. matchedModuleIds: an array containing only modules the post genuinely teaches or demonstrates.
 Do not infer content that is not present. Ignore hashtag-only and syllabus-list mentions when assigning modules. Use an empty matchedModuleIds array if no module is clearly demonstrated.
 Do not determine eligibility, verification, or points. The application applies fixed eligibility rules separately.
-(MOD_01:Foundations&AI, MOD_02:Linux+GCP+Shell, MOD_03:AWS, MOD_04:CICD&Git, MOD_05:Docker&K8s, MOD_06:Terraform&Ansible, MOD_07:Python&Boto3, MOD_08:Azure&GenAI, MOD_09:9RealProjects, MOD_10:Career&Referrals)
+Valid module IDs: MOD_01 (Foundations&AI), MOD_02 (Linux+GCP+Shell), MOD_03 (AWS), MOD_04 (CICD&Git), MOD_05 (Docker&K8s), MOD_06 (Terraform&Ansible), MOD_07 (Python&Boto3), MOD_08 (Azure&GenAI), MOD_09 (9RealProjects), MOD_10 (Career&Referrals).
 
 POSTS DATA:
 ${JSON.stringify(postsForPrompt, null, 2)}
 
-Return exactly one result per input post in the results array, preserve its index, and follow the provided JSON schema.`;
+Return a JSON object with a "results" array containing exactly one object per input post, preserving its "index", "aiRelevanceScore", "aiReasoning", and "matchedModuleIds".`;
 
-    let lastFailure = 'OpenAI returned no message content';
+    let lastFailure = 'Groq returned no message content';
 
-    for (const model of OPENAI_MODELS) {
+    for (const model of GROQ_MODELS) {
       let attempt = 0;
       let retryCount = 0;
       while (attempt < 3) {
         attempt++;
         const startedAt = Date.now();
-        console.log(`[AI:${analysisId}] OpenAI request started: model=${model}, attempt=${attempt}, posts=${preProcessed.length}`);
+        console.log(`[AI:${analysisId}] Groq request started: model=${model}, attempt=${attempt}, posts=${preProcessed.length}`);
 
         try {
           const response = await axios.post(
-            'https://api.openai.com/v1/chat/completions',
+            'https://api.groq.com/openai/v1/chat/completions',
             {
               model,
               messages: [
                 {
                   role: 'system',
-                  content: 'You are a technical content analyzer that outputs strict JSON matching the requested schema.',
+                  content: 'You are a technical content analyzer that outputs strict JSON with a "results" array.',
                 },
                 {
                   role: 'user',
                   content: prompt,
                 },
               ],
-              response_format: {
-                type: 'json_schema',
-                json_schema: OPENAI_RESPONSE_SCHEMA,
-              },
+              response_format: { type: 'json_object' },
               temperature: 0.2,
               max_tokens: 4096,
             },
             {
               timeout: 30000,
               headers: {
-                Authorization: `Bearer ${openaiKey.trim()}`,
+                Authorization: `Bearer ${groqKey.trim()}`,
                 'Content-Type': 'application/json',
               },
             }
@@ -307,9 +272,9 @@ Return exactly one result per input post in the results array, preserve its inde
 
           const jsonText = response?.data?.choices?.[0]?.message?.content;
           if (!jsonText) {
-            lastFailure = 'OpenAI response contained no message content';
+            lastFailure = 'Groq response contained no message content';
             console.warn(
-              `[AI:${analysisId}] OpenAI returned no message content: model=${model}, elapsedMs=${Date.now() - startedAt}`
+              `[AI:${analysisId}] Groq returned no message content: model=${model}, elapsedMs=${Date.now() - startedAt}`
             );
             break;
           }
@@ -317,7 +282,7 @@ Return exactly one result per input post in the results array, preserve its inde
           const parsed = JSON.parse(jsonText);
           const parsedArray = Array.isArray(parsed) ? parsed : parsed?.results;
           if (!Array.isArray(parsedArray)) {
-            throw new Error('OpenAI response did not contain a results array');
+            throw new Error('Groq response did not contain a results array');
           }
 
           const results = preProcessed.map((prep) => {
@@ -353,15 +318,15 @@ Return exactly one result per input post in the results array, preserve its inde
           });
 
           console.log(
-            `[AI:${analysisId}] OpenAI response parsed: model=${model}, elapsedMs=${Date.now() - startedAt}, returned=${parsedArray.length}`
+            `[AI:${analysisId}] Groq response parsed: model=${model}, elapsedMs=${Date.now() - startedAt}, returned=${parsedArray.length}`
           );
-          logAnalysisSummary(`OpenAI (${model})`, results, analysisId);
+          logAnalysisSummary(`Groq (${model})`, results, analysisId);
           return results;
         } catch (mErr) {
           const status = mErr.response?.status;
           const code = mErr.code;
           const message = String(mErr.response?.data?.error?.message || mErr.message || 'Unknown error')
-            .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[redacted]')
+            .replace(/gsk_[A-Za-z0-9_-]{10,}/g, '[redacted]')
             .slice(0, 300);
           const retryable =
             [429, 500, 502, 503, 504].includes(status) ||
@@ -370,7 +335,7 @@ Return exactly one result per input post in the results array, preserve its inde
 
           lastFailure = status ? `HTTP ${status}` : (code || message);
           console.warn(
-            `[AI:${analysisId}] OpenAI request failed: model=${model}, attempt=${attempt}, elapsedMs=${Date.now() - startedAt}, status=${status || 'none'}, code=${code || 'none'}, error=${message}`
+            `[AI:${analysisId}] Groq request failed: model=${model}, attempt=${attempt}, elapsedMs=${Date.now() - startedAt}, status=${status || 'none'}, code=${code || 'none'}, error=${message}`
           );
 
           if (retryable && retryCount < maxRetries) {
@@ -386,7 +351,7 @@ Return exactly one result per input post in the results array, preserve its inde
             const delayMs = Math.min(30000, Math.max(backoffMs, retryAfterMs)) + Math.floor(Math.random() * 250);
             retryCount++;
             console.warn(
-              `[AI:${analysisId}] Retrying transient OpenAI failure: model=${model}, retry=${retryCount}/${maxRetries}, delayMs=${delayMs}`
+              `[AI:${analysisId}] Retrying transient Groq failure: model=${model}, retry=${retryCount}/${maxRetries}, delayMs=${delayMs}`
             );
             await new Promise((resolve) => setTimeout(resolve, delayMs));
             continue;
@@ -398,11 +363,11 @@ Return exactly one result per input post in the results array, preserve its inde
     }
 
     console.warn(
-      `[AI:${analysisId}] OpenAI unavailable; using local heuristic fallback: posts=${preProcessed.length}, lastFailure=${lastFailure}`
+      `[AI:${analysisId}] Groq unavailable; using local heuristic fallback: posts=${preProcessed.length}, lastFailure=${lastFailure}`
     );
   } else {
     console.warn(
-      `[AI:${analysisId}] OPENAI_API_KEY is missing; using local heuristic fallback for ${preProcessed.length} posts`
+      `[AI:${analysisId}] GROQ_API_KEY is missing; using local heuristic fallback for ${preProcessed.length} posts`
     );
   }
 
