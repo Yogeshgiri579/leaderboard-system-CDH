@@ -1,9 +1,15 @@
 const axios = require('axios');
 const { BATCH_45_MODULES } = require('../config/badgeConfig');
 
+const DEFAULT_GROQ_MODELS = [
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+];
 const GROQ_MODELS = process.env.GROQ_MODEL
-  ? [process.env.GROQ_MODEL]
-  : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+  ? Array.from(new Set([process.env.GROQ_MODEL, ...DEFAULT_GROQ_MODELS]))
+  : DEFAULT_GROQ_MODELS;
 
 /**
  * Checks for variations of Vikas Ratnawat in the text
