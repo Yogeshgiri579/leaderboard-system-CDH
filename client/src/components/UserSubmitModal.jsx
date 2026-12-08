@@ -277,6 +277,25 @@ export default function UserSubmitModal({ isOpen, onClose, onSuccess, onViewPost
               </div>
             </div>
 
+            {(result.user?.weeklyPoints || 0) === 0 && (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '12px',
+                  padding: '0.85rem 1rem',
+                  marginBottom: '1.25rem',
+                  fontSize: '0.82rem',
+                  color: '#92400e',
+                  lineHeight: 1.5,
+                }}
+              >
+                ⚠️ <strong>No posts found for this week:</strong> You have not posted any verified{' '}
+                <strong>#CloudDevOpsHub</strong> post this week, so your weekly points are{' '}
+                <strong>0</strong>. Your all-time points and badges are still updated!
+              </div>
+            )}
+
             {/* Unlocked Badges Preview */}
             {result.unlockedBadges && result.unlockedBadges.length > 0 && (
               <div

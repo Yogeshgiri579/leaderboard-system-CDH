@@ -46,7 +46,9 @@ exports.getLeaderboard = async (req, res) => {
         // Weekly ranking: ONLY include members who have submitted / synced their profile in the current week cycle!
         // If a member submitted this week, they ARE included even if their points are 0.
         // Members who did NOT submit this week are excluded.
-        const weeklyUsers = normalized.filter((u) => u.currentWeekId === currentWeekId);
+        const weeklyUsers = normalized.filter(
+          (u) => u.currentWeekId === currentWeekId && ((u.weeklyPoints || 0) > 0 || (u.weeklyVerifiedPostsCount || 0) > 0)
+        );
         weeklyUsers.sort(
           (a, b) =>
             (b.weeklyPoints || 0) - (a.weeklyPoints || 0) ||
@@ -90,7 +92,9 @@ exports.getLeaderboard = async (req, res) => {
         users = filtered;
       } else {
         // Weekly ranking in-memory: only members who submitted this week
-        const weeklyFiltered = filtered.filter((u) => u.currentWeekId === currentWeekId);
+        const weeklyFiltered = filtered.filter(
+          (u) => u.currentWeekId === currentWeekId && ((u.weeklyPoints || 0) > 0 || (u.weeklyVerifiedPostsCount || 0) > 0)
+        );
         weeklyFiltered.sort(
           (a, b) =>
             (b.weeklyPoints || 0) - (a.weeklyPoints || 0) ||
