@@ -135,26 +135,7 @@ async function processProfileSync(jobData, updateProgress) {
         { linkedinUrl: jobData.linkedinUrl },
       ],
     });
-    if (user) {
-      user.name = cleanName;
-      user.batch = cleanBatch;
-      user.linkedinUrl = cleanUrl;
-      user.linkedinUsername = cleanUsername;
-      user.verifiedPostsCount = verifiedCount;
-      user.totalPostsScraped = rawPosts.length;
-      user.totalPoints = totalPoints;
-      user.weeklyPoints = weeklyPoints;
-      user.weeklyVerifiedPostsCount = weeklyVerifiedCount;
-      user.currentWeekId = currentWeekId;
-      user.lastWeeklySubmissionAt = new Date();
-      user.isModuleExpert = isModuleExpert;
-      user.moduleExpertBadge = moduleExpertBadge;
-      user.unlockedBadges = badgeEvaluation.unlockedBadges;
-      user.lastScrapedAt = new Date();
-      user.tags = Array.from(allKeywords);
-      if (!user.avatarUrl) user.avatarUrl = avatarUrl;
-      await user.save();
-    } else {
+    if (!user) {
       user = await User.create({
         name: cleanName,
         linkedinUrl: cleanUrl,
@@ -176,14 +157,58 @@ async function processProfileSync(jobData, updateProgress) {
       });
     }
 
-    // Refresh posts
-    await Post.deleteMany({ userId: user._id });
-    const postsToInsert = analyzedPostsData.map((p) => ({
-      ...p,
-      userId: user._id,
-      userLinkedinUrl: cleanUrl,
-    }));
-    savedPosts = await Post.insertMany(postsToInsert);
+    // Upsert scraped posts by postUrl so older posts from previous weeks are preserved
+    if (analyzedPostsData.length > 0) {
+      await Post.bulkWrite(
+        analyzedPostsData.map((p) => ({
+          updateOne: {
+            filter: { userId: user._id, postUrl: p.postUrl },
+            update: {
+              $set: {
+                ...p,
+                userId: user._id,
+                userLinkedinUrl: cleanUrl,
+              },
+            },
+            upsert: true,
+          },
+        }))
+      );
+    }
+
+    // Recalculate cumulative All-Time totals, badges, and expert status across ALL stored posts
+    savedPosts = await Post.find({ userId: user._id }).sort({ postedAt: -1 });
+    const allVerifiedPosts = savedPosts.filter((p) => p.isRelevant);
+    const cumulativeVerifiedCount = allVerifiedPosts.length;
+    const cumulativeTotalPoints = allVerifiedPosts.reduce((sum, p) => sum + (p.pointsAwarded || 0), 0);
+    const cumulativeTags = Array.from(
+      new Set(allVerifiedPosts.flatMap((p) => p.detectedKeywords || []))
+    );
+    const cumulativeBadgeEval = evaluateUserBadges(allVerifiedPosts);
+    const cumulativeExpert = evaluateModuleExpertStatus(
+      cumulativeVerifiedCount,
+      cumulativeTotalPoints,
+      cumulativeTags
+    );
+
+    user.name = cleanName;
+    user.batch = cleanBatch;
+    user.linkedinUrl = cleanUrl;
+    user.linkedinUsername = cleanUsername;
+    user.verifiedPostsCount = cumulativeVerifiedCount;
+    user.totalPostsScraped = savedPosts.length;
+    user.totalPoints = cumulativeTotalPoints;
+    user.weeklyPoints = weeklyPoints;
+    user.weeklyVerifiedPostsCount = weeklyVerifiedCount;
+    user.currentWeekId = currentWeekId;
+    user.lastWeeklySubmissionAt = new Date();
+    user.isModuleExpert = cumulativeExpert.isModuleExpert;
+    user.moduleExpertBadge = cumulativeExpert.moduleExpertBadge;
+    user.unlockedBadges = cumulativeBadgeEval.unlockedBadges;
+    user.lastScrapedAt = new Date();
+    user.tags = cumulativeTags;
+    if (!user.avatarUrl) user.avatarUrl = avatarUrl;
+    await user.save();
 
     // Recalculate ranks across users:
     // 1. All-Time ranks
