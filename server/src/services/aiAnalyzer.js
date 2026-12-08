@@ -33,7 +33,7 @@ function checkVikasRatnawatMention(text) {
  */
 function analyzeKeywordsAndContext(text) {
   if (!text) return { detected: [], hasHubTag: false, devOpsTopicScore: 0 };
-  const hasHubTag = /#clouddevopshub\b/i.test(text);
+  const hasHubTag = /#?cloud\s*devops\s*hub\b/i.test(text);
   const textWithoutHashtags = text.replace(/#[^\s]+/g, ' ');
 
   const techKeywords = [
@@ -65,9 +65,12 @@ function analyzeKeywordsAndContext(text) {
 
 function getEligibilityFailures(prep) {
   const failures = [];
-  if (!prep.hasHubTag) failures.push('missing #CloudDevOpsHub');
-  if (!prep.mentionsVikas) failures.push('missing Vikas Ratnawat mention');
-  if (prep.devOpsTopicScore < 20) failures.push('no recognized DevOps topic in post text');
+  if (!prep.hasHubTag && !prep.mentionsVikas) {
+    failures.push('missing CloudDevOpsHub or Vikas Ratnawat mention');
+  }
+  if (prep.devOpsTopicScore < 20 && prep.matchedModuleIds.length === 0) {
+    failures.push('no recognized DevOps topic in post text');
+  }
   return failures;
 }
 
