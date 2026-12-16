@@ -184,7 +184,7 @@ async function processProfileSync(jobData, updateProgress) {
     const cumulativeTags = Array.from(
       new Set(allVerifiedPosts.flatMap((p) => p.detectedKeywords || []))
     );
-    const cumulativeBadgeEval = evaluateUserBadges(allVerifiedPosts);
+    const cumulativeBadgeEval = evaluateBatch45Badges(allVerifiedPosts, cumulativeTags);
     const cumulativeExpert = evaluateModuleExpertStatus(
       cumulativeVerifiedCount,
       cumulativeTotalPoints,
