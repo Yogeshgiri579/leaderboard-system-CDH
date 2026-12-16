@@ -316,7 +316,7 @@ Return a JSON object with a "results" array containing exactly one object per in
             const validAiModules = Array.isArray(aiResult.matchedModuleIds)
               ? aiResult.matchedModuleIds.filter((id) => BATCH_45_MODULES.some((m) => m.id === id))
               : [];
-            const finalModules = validAiModules.length > 0 ? validAiModules : prep.matchedModuleIds;
+            const finalModules = Array.from(new Set([...validAiModules, ...prep.matchedModuleIds]));
             const aiReasoning =
               typeof aiResult.aiReasoning === 'string' && aiResult.aiReasoning.trim()
                 ? aiResult.aiReasoning.trim()
