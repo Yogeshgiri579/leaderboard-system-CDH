@@ -223,10 +223,15 @@ async function analyzePostsBatchWithAI(rawPosts = []) {
 
   // Eligibility stays deterministic; Groq only scores post quality and classifies modules.
   if (groqKey && groqKey.trim() !== '') {
-    const postsForPrompt = preProcessed.map((p) => ({
-      index: p.index,
-      content: p.postText.substring(0, 1500),
-    }));
+    const CHUNK_SIZE = 10;
+    const allResults = new Array(preProcessed.length);
+
+    for (let start = 0; start < preProcessed.length; start += CHUNK_SIZE) {
+      const chunk = preProcessed.slice(start, start + CHUNK_SIZE);
+      const postsForPrompt = chunk.map((p) => ({
+        index: p.index,
+        content: p.postText.substring(0, 1000),
+      }));
 
     const prompt = `You analyze LinkedIn posts for CloudDevOpsHub Batch 45 (Multi-Cloud & DevOps With AI, mentored by Vikas Ratnawat).
 Analyze only the supplied text for each of these ${postsForPrompt.length} posts.
@@ -245,8 +250,10 @@ ${JSON.stringify(postsForPrompt, null, 2)}
 Return a JSON object with a "results" array containing exactly one object per input post, preserving its "index", "aiRelevanceScore", "aiReasoning", and "matchedModuleIds".`;
 
     let lastFailure = 'Groq returned no message content';
+    let chunkSucceeded = false;
 
     for (const model of GROQ_MODELS) {
+      if (chunkSucceeded) break;
       let attempt = 0;
       let retryCount = 0;
       while (attempt < 3) {
@@ -271,7 +278,7 @@ Return a JSON object with a "results" array containing exactly one object per in
               ],
               response_format: { type: 'json_object' },
               temperature: 0.2,
-              max_tokens: 4096,
+              max_tokens: 2048,
             },
             {
               timeout: 30000,
@@ -297,7 +304,7 @@ Return a JSON object with a "results" array containing exactly one object per in
             throw new Error('Groq response did not contain a results array');
           }
 
-          const results = preProcessed.map((prep) => {
+          const results = chunk.map((prep) => {
             const aiResult = parsedArray.find((r) => r.index === prep.index) || {};
             const score =
               Number.isFinite(aiResult.aiRelevanceScore) &&
@@ -332,8 +339,11 @@ Return a JSON object with a "results" array containing exactly one object per in
           console.log(
             `[AI:${analysisId}] Groq response parsed: model=${model}, elapsedMs=${Date.now() - startedAt}, returned=${parsedArray.length}`
           );
-          logAnalysisSummary(`Groq (${model})`, results, analysisId);
-          return results;
+          results.forEach((res, idx) => {
+            allResults[start + idx] = res;
+          });
+          chunkSucceeded = true;
+          break;
         } catch (mErr) {
           const status = mErr.response?.status;
           const code = mErr.code;
@@ -374,10 +384,16 @@ Return a JSON object with a "results" array containing exactly one object per in
       }
     }
 
-    console.error(
-      `[AI:${analysisId}] Groq unavailable; aborting analysis without fallback: posts=${preProcessed.length}, lastFailure=${lastFailure}`
-    );
-    throw new Error('AI service are not active, please try after sometime.');
+    if (!chunkSucceeded) {
+      console.error(
+        `[AI:${analysisId}] Groq unavailable; aborting analysis without fallback: posts=${preProcessed.length}, lastFailure=${lastFailure}`
+      );
+      throw new Error('AI service are not active, please try after sometime.');
+    }
+    }
+
+    logAnalysisSummary('Groq', allResults, analysisId);
+    return allResults;
   }
 
   console.error(
