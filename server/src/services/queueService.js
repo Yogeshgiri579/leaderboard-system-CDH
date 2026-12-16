@@ -196,7 +196,7 @@ async function processProfileSync(jobData, updateProgress) {
     user.linkedinUrl = cleanUrl;
     user.linkedinUsername = cleanUsername;
     user.verifiedPostsCount = cumulativeVerifiedCount;
-    user.totalPostsScraped = savedPosts.length;
+    user.totalPostsScraped = rawPosts.length;
     user.totalPoints = cumulativeTotalPoints;
     user.weeklyPoints = weeklyPoints;
     user.weeklyVerifiedPostsCount = weeklyVerifiedCount;

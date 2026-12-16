@@ -162,7 +162,9 @@ exports.getCommunityStats = async (req, res) => {
         if (u.currentWeekId === currentWeekId) {
           weeklyPointsAwarded += u.weeklyPoints || 0;
           weeklyVerifiedPosts += u.weeklyVerifiedPostsCount || 0;
-          if (u.lastWeeklySubmissionAt) activeMembersThisWeek++;
+          if ((u.weeklyPoints || 0) > 0 || (u.weeklyVerifiedPostsCount || 0) > 0) {
+            activeMembersThisWeek++;
+          }
         }
       });
     } else {
@@ -182,7 +184,9 @@ exports.getCommunityStats = async (req, res) => {
         if (u.currentWeekId === currentWeekId) {
           weeklyPointsAwarded += u.weeklyPoints || 0;
           weeklyVerifiedPosts += u.weeklyVerifiedPostsCount || 0;
-          if (u.lastWeeklySubmissionAt) activeMembersThisWeek++;
+          if ((u.weeklyPoints || 0) > 0 || (u.weeklyVerifiedPostsCount || 0) > 0) {
+            activeMembersThisWeek++;
+          }
         }
       });
     }

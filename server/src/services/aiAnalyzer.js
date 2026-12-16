@@ -2,10 +2,10 @@ const axios = require('axios');
 const { BATCH_45_MODULES } = require('../config/badgeConfig');
 
 const DEFAULT_GROQ_MODELS = [
-  'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant',
   'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
+  'qwen/qwen3.8-27b',
+  'allam-2-7b',
 ];
 const GROQ_MODELS = process.env.GROQ_MODEL
   ? Array.from(new Set([process.env.GROQ_MODEL, ...DEFAULT_GROQ_MODELS]))
@@ -19,10 +19,12 @@ function checkVikasRatnawatMention(text) {
   const lower = text.toLowerCase();
   const patterns = [
     'vikas ratnawat',
+    'vikas ratnwat',
     'vikasratnawat',
     'vikas_ratnawat',
     'vikas-ratnawat',
     '@vikas',
+    '#vikas',
     'vikas sir',
   ];
   return patterns.some((pat) => lower.includes(pat));
@@ -33,14 +35,15 @@ function checkVikasRatnawatMention(text) {
  */
 function analyzeKeywordsAndContext(text) {
   if (!text) return { detected: [], hasHubTag: false, devOpsTopicScore: 0 };
-  const hasHubTag = /#?cloud\s*devops\s*hub\b/i.test(text);
+  const hasHubTag = /#?cloud\s*devops?\s*hub\b/i.test(text);
   const textWithoutHashtags = text.replace(/#[^\s]+/g, ' ');
 
   const techKeywords = [
-    'kubernetes', 'k8s', 'terraform', 'aws', 'docker', 'devops', 'gitops',
-    'argocd', 'ci/cd', 'github actions', 'jenkins', 'prometheus', 'grafana',
-    'helm', 'ansible', 'linux', 'cloud architecture', 'iam', 'ec2', 's3',
-    'microservices', 'observability', 'opentelemetry', 'golang', 'python', 'bash'
+    'kubernetes', 'k8s', 'terraform', 'aws', 'gcp', 'azure', 'azure pipelines',
+    'azure devops', 'docker', 'devops', 'gitops', 'argocd', 'ci/cd', 'cicd',
+    'github actions', 'jenkins', 'prometheus', 'grafana', 'helm', 'ansible',
+    'linux', 'cloud architecture', 'iam', 'ec2', 's3', 'microservices',
+    'observability', 'opentelemetry', 'golang', 'python', 'bash'
   ];
 
   const detected = [];
@@ -222,7 +225,7 @@ async function analyzePostsBatchWithAI(rawPosts = []) {
   if (groqKey && groqKey.trim() !== '') {
     const postsForPrompt = preProcessed.map((p) => ({
       index: p.index,
-      content: p.postText.substring(0, 500),
+      content: p.postText.substring(0, 1500),
     }));
 
     const prompt = `You analyze LinkedIn posts for CloudDevOpsHub Batch 45 (Multi-Cloud & DevOps With AI, mentored by Vikas Ratnawat).
