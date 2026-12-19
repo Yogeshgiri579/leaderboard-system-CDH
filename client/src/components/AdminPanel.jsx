@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   fetchLeaderboard,
+  fetchBadgesCatalog,
   verifyAdminSecret,
   resyncUser,
   updateUser,
@@ -29,6 +30,7 @@ export default function AdminPanel() {
   const [authLoading, setAuthLoading] = useState(false);
 
   const [users, setUsers] = useState([]);
+  const [badgeCatalog, setBadgeCatalog] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [search, setSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
@@ -44,6 +46,7 @@ export default function AdminPanel() {
     totalPoints: 0,
     weeklyPoints: 0,
     tags: '',
+    unlockedBadgeIds: [],
   });
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -53,14 +56,18 @@ export default function AdminPanel() {
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
     try {
-      const data = await fetchLeaderboard({ batch: 'All', timeframe: 'all-time' });
+      const [data, cat] = await Promise.all([
+        fetchLeaderboard({ batch: 'All', timeframe: 'all-time' }),
+        badgeCatalog.length ? Promise.resolve(null) : fetchBadgesCatalog().catch(() => null),
+      ]);
       setUsers(data.users || []);
+      if (cat?.badges) setBadgeCatalog(cat.badges);
     } catch (err) {
       console.error('Failed to load users:', err);
     } finally {
       setLoadingUsers(false);
     }
-  }, []);
+  }, [badgeCatalog.length]);
 
   useEffect(() => {
     if (!secret) return;
@@ -184,6 +191,9 @@ export default function AdminPanel() {
       totalPoints: user.totalPoints ?? user.points ?? 0,
       weeklyPoints: user.weeklyPoints ?? 0,
       tags: Array.isArray(user.tags) ? user.tags.join(', ') : '',
+      unlockedBadgeIds: Array.isArray(user.unlockedBadges)
+        ? user.unlockedBadges.map((b) => b.badgeId || b.id).filter(Boolean)
+        : [],
     });
   };
 
@@ -207,6 +217,7 @@ export default function AdminPanel() {
           totalPoints: Number(editForm.totalPoints) || 0,
           weeklyPoints: Number(editForm.weeklyPoints) || 0,
           tags: tagsArray,
+          unlockedBadgeIds: editForm.unlockedBadgeIds,
         },
         secret
       );
@@ -444,7 +455,43 @@ export default function AdminPanel() {
                 </div>
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.25rem' }}>Badges / Tags (comma-separated)</label>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.35rem' }}>
+                  Unlock 10-Module Badges (Click to toggle)
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  {badgeCatalog.map((b) => {
+                    const isUnlocked = editForm.unlockedBadgeIds.includes(b.id);
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => {
+                          setEditForm((prev) => ({
+                            ...prev,
+                            unlockedBadgeIds: isUnlocked
+                              ? prev.unlockedBadgeIds.filter((id) => id !== b.id)
+                              : [...prev.unlockedBadgeIds, b.id],
+                          }));
+                        }}
+                        style={{
+                          padding: '0.35rem 0.6rem',
+                          borderRadius: '8px',
+                          border: isUnlocked ? `1px solid ${b.color}` : '1px solid #cbd5e1',
+                          background: isUnlocked ? b.color : '#f8fafc',
+                          color: isUnlocked ? '#fff' : '#475569',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {isUnlocked ? '✓ ' : ''}{b.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.25rem' }}>Tags (comma-separated)</label>
                 <input
                   type="text"
                   placeholder="e.g. Docker, Kubernetes, Terraform"

@@ -223,13 +223,20 @@ exports.getUserPosts = async (req, res) => {
     const { evaluateBatch45Badges } = require('../services/pointsEngine');
     const badgeEvaluation = evaluateBatch45Badges(verifiedPosts, user.tags || []);
 
+    // Merge manually unlocked badges from admin
+    const manualIds = new Set((user.unlockedBadges || []).map((b) => b.badgeId));
+    const mergedBadges = badgeEvaluation.allBadgesStatus.map((b) =>
+      manualIds.has(b.id) ? { ...b, unlocked: true, adminUnlocked: true } : b
+    );
+    const mergedUnlocked = mergedBadges.filter((b) => b.unlocked);
+
     return res.status(200).json({
       success: true,
       user,
       posts,
-      badges: badgeEvaluation.allBadgesStatus,
-      unlockedBadges: badgeEvaluation.unlockedBadges,
-      unlockedCount: badgeEvaluation.unlockedCount,
+      badges: mergedBadges,
+      unlockedBadges: mergedUnlocked,
+      unlockedCount: mergedUnlocked.length,
     });
   } catch (error) {
     return res.status(500).json({
@@ -300,7 +307,7 @@ exports.resyncUserById = async (req, res) => {
 exports.updateUserById = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { name, batch, linkedinUrl, totalPoints, weeklyPoints, tags } = req.body;
+    const { name, batch, linkedinUrl, totalPoints, weeklyPoints, tags, unlockedBadgeIds } = req.body;
     const isDB = getDBStatus();
 
     const updates = {};
@@ -313,6 +320,19 @@ exports.updateUserById = async (req, res) => {
     if (totalPoints !== undefined) updates.totalPoints = Number(totalPoints) || 0;
     if (weeklyPoints !== undefined) updates.weeklyPoints = Number(weeklyPoints) || 0;
     if (Array.isArray(tags)) updates.tags = tags;
+    if (Array.isArray(unlockedBadgeIds)) {
+      updates.unlockedBadges = unlockedBadgeIds
+        .map((id) => BATCH_45_MODULES.find((m) => m.id === id))
+        .filter(Boolean)
+        .map((m) => ({
+          badgeId: m.id,
+          code: m.code,
+          title: m.title,
+          subtitle: m.subtitle,
+          color: m.color,
+          unlockedAt: new Date(),
+        }));
+    }
 
     let user = null;
     if (isDB) {
