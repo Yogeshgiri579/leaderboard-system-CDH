@@ -7,6 +7,8 @@ const {
   checkJobStatus,
   getBadgesCatalog,
   resyncUserById,
+  updateUserById,
+  deleteUserById,
 } = require('../controllers/userController');
 
 // Verify admin secret
@@ -14,8 +16,10 @@ router.get('/admin/verify', adminAuth, (req, res) => {
   res.status(200).json({ success: true, message: 'Admin authenticated.' });
 });
 
-// Admin-only: Resync an existing user by ID
+// Admin-only: Resync, Update, Delete user by ID
 router.post('/:userId/resync', adminAuth, resyncUserById);
+router.put('/:userId', adminAuth, updateUserById);
+router.delete('/:userId', adminAuth, deleteUserById);
 
 // Submit or sync profile (asynchronous queue)
 router.post('/submit', submitUserProfile);

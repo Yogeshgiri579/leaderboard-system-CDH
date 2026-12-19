@@ -90,8 +90,12 @@ exports.submitUserProfile = async (req, res) => {
       }
     }
 
-    // 3. Strict weekly submission check: only once per week
+    // 3. Strict weekly submission check: only once per week (bypassed for authenticated admin)
+    const isAdminRequest = Boolean(
+      process.env.ADMIN_SECRET && req.headers['x-admin-secret'] === process.env.ADMIN_SECRET
+    );
     if (
+      !isAdminRequest &&
       existingUser &&
       existingUser.currentWeekId === currentWeekId &&
       existingUser.lastWeeklySubmissionAt &&
@@ -285,6 +289,110 @@ exports.resyncUserById = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to queue user resync.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Admin-only: Update a user's details (name, batch, linkedinUrl, points, badges/tags)
+ */
+exports.updateUserById = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { name, batch, linkedinUrl, totalPoints, weeklyPoints, tags } = req.body;
+    const isDB = getDBStatus();
+
+    const updates = {};
+    if (name !== undefined) updates.name = name.trim();
+    if (batch !== undefined) updates.batch = batch.trim();
+    if (linkedinUrl !== undefined && linkedinUrl.trim()) {
+      updates.linkedinUrl = canonicalizeLinkedInUrl(linkedinUrl.trim());
+      updates.linkedinUsername = extractLinkedInUsername(updates.linkedinUrl);
+    }
+    if (totalPoints !== undefined) updates.totalPoints = Number(totalPoints) || 0;
+    if (weeklyPoints !== undefined) updates.weeklyPoints = Number(weeklyPoints) || 0;
+    if (Array.isArray(tags)) updates.tags = tags;
+
+    let user = null;
+    if (isDB) {
+      if (mongoose.Types.ObjectId.isValid(userId)) {
+        user = await User.findByIdAndUpdate(userId, { $set: updates }, { new: true });
+      }
+      if (!user) {
+        user = await User.findOneAndUpdate(
+          { linkedinUrl: decodeURIComponent(userId) },
+          { $set: updates },
+          { new: true }
+        );
+      }
+    } else {
+      user = inMemoryUsers.find(
+        (u) => u._id === userId || u.linkedinUrl === decodeURIComponent(userId)
+      );
+      if (user) {
+        Object.assign(user, updates);
+      }
+    }
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    return res.status(200).json({ success: true, user, message: 'User updated successfully.' });
+  } catch (error) {
+    console.error('Admin Update User Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update user.',
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Admin-only: Delete a user and their posts
+ */
+exports.deleteUserById = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const isDB = getDBStatus();
+
+    let user = null;
+    if (isDB) {
+      if (mongoose.Types.ObjectId.isValid(userId)) {
+        user = await User.findByIdAndDelete(userId);
+      }
+      if (!user) {
+        user = await User.findOneAndDelete({ linkedinUrl: decodeURIComponent(userId) });
+      }
+      if (user) {
+        await Post.deleteMany({ userId: user._id });
+      }
+    } else {
+      const idx = inMemoryUsers.findIndex(
+        (u) => u._id === userId || u.linkedinUrl === decodeURIComponent(userId)
+      );
+      if (idx !== -1) {
+        user = inMemoryUsers.splice(idx, 1)[0];
+        for (let i = inMemoryPosts.length - 1; i >= 0; i--) {
+          if (inMemoryPosts[i].userId === user._id || inMemoryPosts[i].userLinkedinUrl === user.linkedinUrl) {
+            inMemoryPosts.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    return res.status(200).json({ success: true, message: `Deleted ${user.name} successfully.` });
+  } catch (error) {
+    console.error('Admin Delete User Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete user.',
       error: error.message,
     });
   }

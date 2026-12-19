@@ -31,7 +31,9 @@ export const fetchCommunityStats = async (batch) => {
 };
 
 export const submitUserProfile = async (userData) => {
-  const response = await api.post('/users/submit', userData);
+  const adminSecret = sessionStorage.getItem('leadboard_admin_secret');
+  const headers = adminSecret ? { 'x-admin-secret': adminSecret } : {};
+  const response = await api.post('/users/submit', userData, { headers });
   return response.data;
 };
 
@@ -59,6 +61,20 @@ export const verifyAdminSecret = async (secret) => {
 
 export const resyncUser = async (userId, secret) => {
   const response = await api.post(`/users/${encodeURIComponent(userId)}/resync`, {}, {
+    headers: { 'x-admin-secret': secret },
+  });
+  return response.data;
+};
+
+export const updateUser = async (userId, data, secret) => {
+  const response = await api.put(`/users/${encodeURIComponent(userId)}`, data, {
+    headers: { 'x-admin-secret': secret },
+  });
+  return response.data;
+};
+
+export const deleteUser = async (userId, secret) => {
+  const response = await api.delete(`/users/${encodeURIComponent(userId)}`, {
     headers: { 'x-admin-secret': secret },
   });
   return response.data;
