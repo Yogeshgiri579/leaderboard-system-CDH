@@ -10,6 +10,20 @@ import {
 } from '../services/api';
 import UserSubmitModal from './UserSubmitModal';
 import UserPostsModal from './UserPostsModal';
+import HexBadge from './HexBadge';
+
+const DEFAULT_BADGE_CATALOG = [
+  { id: 'MOD_01', code: 'MODULE 01', title: 'FOUNDATIONS', subtitle: '& AI', color: '#00838f' },
+  { id: 'MOD_02', code: 'MODULE 02', title: 'LINUX', subtitle: 'UBUNTU + GCP', color: '#d84315' },
+  { id: 'MOD_03', code: 'MODULE 03', title: 'AWS', subtitle: 'SERVICES', color: '#ef6c00' },
+  { id: 'MOD_04', code: 'MODULE 04', title: 'CI/CD', subtitle: 'GIT & JENKINS', color: '#c2185b' },
+  { id: 'MOD_05', code: 'MODULE 05', title: 'DOCKER', subtitle: '& KUBERNETES', color: '#0288d1' },
+  { id: 'MOD_06', code: 'MODULE 06', title: 'TF', subtitle: '& ANSIBLE', color: '#512da8' },
+  { id: 'MOD_07', code: 'MODULE 07', title: 'PYTHON', subtitle: '& AUTOMATION', color: '#2e7d32' },
+  { id: 'MOD_08', code: 'MODULE 08', title: 'AZURE', subtitle: 'AZOPS & GENAI', color: '#1565c0' },
+  { id: 'MOD_09', code: 'MODULE 09', title: 'CAPSTONE', subtitle: '5 REAL PROJECTS', color: '#6a1b9a' },
+  { id: 'MOD_10', code: 'MODULE 10', title: 'CAREER', subtitle: '& REFERRALS', color: '#b71c1c' },
+];
 
 const STORAGE_KEY = 'leadboard_admin_secret';
 
@@ -30,7 +44,7 @@ export default function AdminPanel() {
   const [authLoading, setAuthLoading] = useState(false);
 
   const [users, setUsers] = useState([]);
-  const [badgeCatalog, setBadgeCatalog] = useState([]);
+  const [badgeCatalog, setBadgeCatalog] = useState(DEFAULT_BADGE_CATALOG);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [search, setSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
@@ -61,7 +75,8 @@ export default function AdminPanel() {
         badgeCatalog.length ? Promise.resolve(null) : fetchBadgesCatalog().catch(() => null),
       ]);
       setUsers(data.users || []);
-      if (cat?.badges) setBadgeCatalog(cat.badges);
+      const list = cat?.badges || cat?.catalog || cat?.modules;
+      if (Array.isArray(list) && list.length > 0) setBadgeCatalog(list);
     } catch (err) {
       console.error('Failed to load users:', err);
     } finally {
@@ -458,13 +473,12 @@ export default function AdminPanel() {
                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.35rem' }}>
                   Unlock 10-Module Badges (Click to toggle)
                 </label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', justifyContent: 'center', background: '#0f172a', padding: '0.75rem', borderRadius: '10px' }}>
                   {badgeCatalog.map((b) => {
                     const isUnlocked = editForm.unlockedBadgeIds.includes(b.id);
                     return (
-                      <button
+                      <div
                         key={b.id}
-                        type="button"
                         onClick={() => {
                           setEditForm((prev) => ({
                             ...prev,
@@ -474,18 +488,17 @@ export default function AdminPanel() {
                           }));
                         }}
                         style={{
-                          padding: '0.35rem 0.6rem',
-                          borderRadius: '8px',
-                          border: isUnlocked ? `1px solid ${b.color}` : '1px solid #cbd5e1',
-                          background: isUnlocked ? b.color : '#f8fafc',
-                          color: isUnlocked ? '#fff' : '#475569',
-                          fontSize: '0.75rem',
-                          fontWeight: 600,
                           cursor: 'pointer',
+                          transform: isUnlocked ? 'scale(1.05)' : 'scale(0.95)',
+                          transition: 'transform 0.15s ease',
                         }}
+                        title={`Click to ${isUnlocked ? 'lock' : 'unlock'} ${b.title}`}
                       >
-                        {isUnlocked ? '✓ ' : ''}{b.title}
-                      </button>
+                        <HexBadge
+                          badge={{ ...b, unlocked: isUnlocked }}
+                          size={72}
+                        />
+                      </div>
                     );
                   })}
                 </div>
