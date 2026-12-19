@@ -495,8 +495,9 @@ export default function AdminPanel() {
                         title={`Click to ${isUnlocked ? 'lock' : 'unlock'} ${b.title}`}
                       >
                         <HexBadge
-                          badge={{ ...b, unlocked: isUnlocked }}
-                          size={72}
+                          badge={b}
+                          isUnlocked={isUnlocked}
+                          size="md"
                         />
                       </div>
                     );
