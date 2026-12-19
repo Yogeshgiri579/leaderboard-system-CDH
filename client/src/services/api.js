@@ -50,5 +50,19 @@ export const fetchBadgesCatalog = async () => {
   return response.data;
 };
 
+export const verifyAdminSecret = async (secret) => {
+  const response = await api.get('/users/admin/verify', {
+    headers: { 'x-admin-secret': secret },
+  });
+  return response.data;
+};
+
+export const resyncUser = async (userId, secret) => {
+  const response = await api.post(`/users/${encodeURIComponent(userId)}/resync`, {}, {
+    headers: { 'x-admin-secret': secret },
+  });
+  return response.data;
+};
+
 export default api;
 

@@ -6,9 +6,13 @@ import LeaderboardTable from './components/LeaderboardTable';
 import ModuleExpertGuide from './components/ModuleExpertGuide';
 import UserSubmitModal from './components/UserSubmitModal';
 import UserPostsModal from './components/UserPostsModal';
+import AdminPanel from './components/AdminPanel';
 import { fetchLeaderboard, fetchCommunityStats } from './services/api';
 
 export default function App() {
+  if (window.location.pathname.replace(/\/+$/, '') === '/admin') {
+    return <AdminPanel />;
+  }
   const [users, setUsers] = useState([]);
   const [stats, setStats] = useState(null);
   const [batches, setBatches] = useState(['All']);

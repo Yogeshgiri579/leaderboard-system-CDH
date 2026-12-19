@@ -236,4 +236,58 @@ exports.getUserPosts = async (req, res) => {
   }
 };
 
+/**
+ * Admin-only: Resync an existing user's profile by userId (bypasses weekly cooldown)
+ */
+exports.resyncUserById = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const isDB = getDBStatus();
+
+    let user = null;
+    if (isDB) {
+      if (mongoose.Types.ObjectId.isValid(userId)) {
+        user = await User.findById(userId);
+      }
+      if (!user) {
+        user = await User.findOne({ linkedinUrl: decodeURIComponent(userId) });
+      }
+    } else {
+      user = inMemoryUsers.find(
+        (u) => u._id === userId || u.linkedinUrl === decodeURIComponent(userId)
+      );
+    }
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    const canonicalUrl = canonicalizeLinkedInUrl(user.linkedinUrl);
+    const cleanUsername = user.linkedinUsername || extractLinkedInUsername(canonicalUrl);
+    const currentWeekId = getCurrentWeekId();
+
+    const queueResult = await enqueueProfileSync({
+      name: user.name,
+      linkedinUrl: canonicalUrl,
+      linkedinUsername: cleanUsername,
+      batch: user.batch || 'Batch 45',
+      weekId: currentWeekId,
+    });
+
+    return res.status(202).json({
+      success: true,
+      queued: true,
+      jobId: queueResult.jobId,
+      message: `Resync queued for ${user.name}!`,
+    });
+  } catch (error) {
+    console.error('Admin Resync Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to queue user resync.',
+      error: error.message,
+    });
+  }
+};
+
 

@@ -1,11 +1,21 @@
 const express = require('express');
 const router = express.Router();
+const adminAuth = require('../middleware/adminAuth');
 const {
   submitUserProfile,
   getUserPosts,
   checkJobStatus,
   getBadgesCatalog,
+  resyncUserById,
 } = require('../controllers/userController');
+
+// Verify admin secret
+router.get('/admin/verify', adminAuth, (req, res) => {
+  res.status(200).json({ success: true, message: 'Admin authenticated.' });
+});
+
+// Admin-only: Resync an existing user by ID
+router.post('/:userId/resync', adminAuth, resyncUserById);
 
 // Submit or sync profile (asynchronous queue)
 router.post('/submit', submitUserProfile);
